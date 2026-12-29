@@ -335,14 +335,19 @@ Após gerar o arquivo temporário `ytdlp.json`, utilize o script de conversão m
 ./scripts/convertYtdlpJsonToVideosJson.sh /caminho/para/ytdlp.json
 ```
 
-Informe a flag `-r` para escrever o resultado diretamente como `videos.json`, sem o sufixo de timestamp. Isso dispensa a etapa de renomeação descrita abaixo, mas sobrescreve qualquer `videos.json` que já exista naquela pasta:
-```bash
-./scripts/convertYtdlpJsonToVideosJson.sh -r /caminho/para/ytdlp.json
-```
-
 O script é um script em bash e depende da CLI do [`jq`](https://jqlang.org) estar disponível no seu `PATH`.
 
-O arquivo gerado será salvo na mesma pasta em que `ytdlp.json` está, com o nome `videos_<timestamp>.json` (o timestamp evita sobrescrever uma conversão anterior) — ou `videos.json`, caso a flag `-r` seja utilizada. O script imprime o caminho completo dele ao final. Após isso, você pode deletar o arquivo temporário. Caso não tenha utilizado a flag `-r`, não esqueça de renomear o arquivo gerado para `videos.json` e, caso necessário, de movê-lo para a pasta especificada no preset a ser utilizado dentro do arquivo `settings.json`.
+O arquivo gerado será salvo como `videos.json` na mesma pasta em que `ytdlp.json` está, sobrescrevendo qualquer `videos.json` que já exista ali, e o script imprime o caminho completo dele ao final. Após isso, você pode deletar o arquivo temporário e, caso necessário, mover o `videos.json` para a pasta especificada no preset a ser utilizado dentro do arquivo `settings.json`. Como o resultado é escrito em `videos.json`, o próprio dump não pode ter esse nome.
+
+Informe a flag `-d` para salvar o resultado como `videos_<timestamp>.json`, mantendo intacto qualquer `videos.json` existente (o timestamp também evita sobrescrever uma conversão anterior). Nesse caso, não esqueça de renomear o arquivo gerado para `videos.json` depois:
+```bash
+./scripts/convertYtdlpJsonToVideosJson.sh -d /caminho/para/ytdlp.json
+```
+
+Para adicionar os vídeos de um novo dump a um `videos.json` que você já possui — por exemplo, após baixar os vídeos mais recentes de um canal — informe a flag `-a` (`--append`). O script procura o `videos.json` na pasta em que o dump está e adiciona os novos vídeos ao final dele; caso não exista nenhum, o arquivo é gerado normalmente. Se o arquivo existente não for um array JSON de objetos, o script para com um erro e o mantém inalterado. Os vídeos já listados no arquivo não são verificados, então adicionar o mesmo dump duas vezes lista os vídeos dele duas vezes. A flag `-a` não pode ser combinada com a `-d`:
+```bash
+./scripts/convertYtdlpJsonToVideosJson.sh -a /caminho/para/ytdlp.json
+```
 
 Caso deseje, também é possível escrever manualmente o arquivo `videos.json`, embora isso seja um processo trabalhoso.
 
@@ -359,7 +364,7 @@ No Git Bash, os caminhos do Windows são escritos como `/c/Users/SeuNome/...` em
 ```bash
 cd /c/Users/SeuNome/Videos/ParaUpload
 yt-dlp -J https://youtube.com/channel-link > ytdlp.json
-/c/Users/SeuNome/telegram-videos-uploader/scripts/convertYtdlpJsonToVideosJson.sh -r ytdlp.json
+/c/Users/SeuNome/telegram-videos-uploader/scripts/convertYtdlpJsonToVideosJson.sh ytdlp.json
 ```
 
 ### Limitações
