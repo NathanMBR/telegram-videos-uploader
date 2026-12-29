@@ -4,12 +4,17 @@ set -euo pipefail
 
 INPUT_JSON=""
 
-REMOVE_TIMESTAMP=false
+ADD_TIMESTAMP=false
+APPEND=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -r)
-      REMOVE_TIMESTAMP=true
+    -d)
+      ADD_TIMESTAMP=true
+      shift
+      ;;
+    -a|--append)
+      APPEND=true
       shift
       ;;
     -*)
@@ -27,6 +32,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$ADD_TIMESTAMP" == true && "$APPEND" == true ]]; then
+  echo "Error: The -a/--append flag cannot be used together with the -d flag"
+  exit 1
+fi
+
 if [[ -z "$INPUT_JSON" ]]; then
   echo "Error: Missing original json file"
   exit 1
@@ -42,11 +52,34 @@ if [[ ! -r "$INPUT_JSON" ]]; then
   exit 1
 fi
 
-if [[ "$REMOVE_TIMESTAMP" == true ]]; then
-  OUTPUT_JSON="$(dirname "$INPUT_JSON")/videos.json"
-else
+if [[ "$ADD_TIMESTAMP" == true ]]; then
   TIMESTAMP="$(date +%s%3N 2>/dev/null || printf '%s000' "$(date +%s)")"
   OUTPUT_JSON="$(dirname "$INPUT_JSON")/videos_${TIMESTAMP}.json"
+else
+  OUTPUT_JSON="$(dirname "$INPUT_JSON")/videos.json"
+fi
+
+if [[ "$INPUT_JSON" -ef "$OUTPUT_JSON" ]]; then
+  echo "Error: Input file cannot be the output file \"$OUTPUT_JSON\""
+  exit 1
+fi
+
+APPEND_TO_EXISTING=false
+
+if [[ "$APPEND" == true && -e "$OUTPUT_JSON" ]]; then
+  if [[ ! -f "$OUTPUT_JSON" || ! -r "$OUTPUT_JSON" ]]; then
+    echo "Error: Existing \"$OUTPUT_JSON\" is not a regular file or cannot be read"
+    exit 1
+  fi
+
+  # Valid only when the file holds exactly one JSON value: an array whose items are all objects
+  if ! jq -e -s 'length == 1 and (.[0] | type == "array" and all(type == "object"))' \
+    "$OUTPUT_JSON" >/dev/null 2>&1; then
+    echo "Error: Existing \"$OUTPUT_JSON\" has an invalid format (expected a JSON array of objects)"
+    exit 1
+  fi
+
+  APPEND_TO_EXISTING=true
 fi
 
 if jq -e '.entries[0] | has("entries")' "$INPUT_JSON" >/dev/null 2>&1; then
@@ -62,7 +95,7 @@ else
   JQ_INPUT='[.]'
 fi
 
-jq "
+VIDEOS_FILTER="
 $JQ_INPUT
 | map({
     title,
@@ -93,6 +126,23 @@ $JQ_INPUT
         end
       )
   })
-" "$INPUT_JSON" > "$OUTPUT_JSON"
+"
 
-echo "Successfully generated videos json file at \"$OUTPUT_JSON\""
+# The whole result is built before the output file is touched, so a failed conversion never
+# truncates an existing file (and, when appending, the existing file is read before rewriting it)
+if [[ "$APPEND_TO_EXISTING" == true ]]; then
+  OUTPUT_CONTENT="$(jq --slurpfile existing "$OUTPUT_JSON" "\$existing[0] + ($VIDEOS_FILTER)" "$INPUT_JSON")"
+else
+  OUTPUT_CONTENT="$(jq "$VIDEOS_FILTER" "$INPUT_JSON")"
+fi
+
+printf '%s\n' "$OUTPUT_CONTENT" > "$OUTPUT_JSON"
+
+if [[ "$APPEND_TO_EXISTING" == true ]]; then
+  echo "Successfully appended videos to the existing videos json file at \"$OUTPUT_JSON\""
+else
+  if [[ "$APPEND" == true ]]; then
+    echo "No existing videos json file found; generating a new one"
+  fi
+  echo "Successfully generated videos json file at \"$OUTPUT_JSON\""
+fi
